@@ -81,3 +81,31 @@ def statistics():
             group_duplicates(get_all_gifts())
         )
     }
+@app.post("/api/sync/portals")
+def sync_portals():
+
+    try:
+        listings = fetch_listings(max_pages=5)
+
+        saved = 0
+
+        for gift in listings:
+            save_gift(gift)
+            saved += 1
+
+        groups = group_duplicates(get_all_gifts())
+
+        return {
+            "status": "success",
+            "marketplace": "Portals",
+            "received": len(listings),
+            "saved": saved,
+            "total_in_database": get_gift_count(),
+            "duplicate_groups": len(groups)
+        }
+
+    except Exception as error:
+        return {
+            "status": "error",
+            "message": str(error)
+        }

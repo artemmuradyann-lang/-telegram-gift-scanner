@@ -1,8 +1,16 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
-from collections import defaultdict
 from typing import Optional
+
+from database import (
+    initialize_database,
+    save_gift,
+    get_all_gifts,
+    get_gift_count
+)
+
+from matcher import group_duplicates
 
 app = FastAPI(title="Telegram Gift Scanner")
 
@@ -10,11 +18,8 @@ app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
     allow_methods=["*"],
-    allow_headers=["*"],
+    allow_headers=["*"]
 )
-
-# Хранилище полученных объявлений
-gifts = []
 
 
 class Gift(BaseModel):
@@ -26,6 +31,12 @@ class Gift(BaseModel):
     price: Optional[float] = None
     marketplace: Optional[str] = None
     url: Optional[str] = None
+    external_id: Optional[str] = None
+
+
+@app.on_event("startup")
+def startup():
+    initialize_database()
 
 
 @app.get("/")
@@ -43,58 +54,30 @@ def health():
 
 @app.post("/api/listings/import")
 def import_gifts(items: list[Gift]):
-    added = 0
 
     for item in items:
-        gifts.append(item.model_dump())
-        added += 1
+        save_gift(item.model_dump())
 
     return {
-        "imported": added,
-        "total": len(gifts)
+        "imported": len(items),
+        "total": get_gift_count()
     }
 
 
 @app.get("/api/groups")
 def find_duplicates():
 
-    groups = defaultdict(list)
+    gifts = get_all_gifts()
 
-    for gift in gifts:
+    return group_duplicates(gifts)
 
-        key = (
-            gift["collection"].lower(),
-            gift["model"].lower(),
-            gift["backdrop"].lower(),
-            gift["symbol"].lower()
+
+@app.get("/api/stats")
+def statistics():
+
+    return {
+        "total_gifts": get_gift_count(),
+        "duplicate_groups": len(
+            group_duplicates(get_all_gifts())
         )
-
-        groups[key].append(gift)
-
-    result = []
-
-    for key, items in groups.items():
-
-        if len(items) < 2:
-            continue
-
-        result.append({
-            "collection": key[0],
-            "model": key[1],
-            "backdrop": key[2],
-            "symbol": key[3],
-            "count": len(items),
-            "gifts": items
-        })
-
-    return sorted(
-        result,
-        key=lambda x: x["count"],
-        reverse=True
-    )
-
-
-@app.delete("/api/listings")
-def clear_listings():
-    gifts.clear()
-    return {"status": "cleared"}
+    }

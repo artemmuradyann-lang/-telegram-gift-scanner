@@ -11,7 +11,7 @@ from database import (
 )
 
 from matcher import group_duplicates
-
+from marketplaces.portals import fetch_listings
 app = FastAPI(title="Telegram Gift Scanner")
 
 app.add_middleware(
